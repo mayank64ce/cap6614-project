@@ -1,5 +1,5 @@
 """
-C1 (proposal Sec. 4): RLOO-train Llama-3.2-3B with the task-only proxy reward
+C1 (proposal Sec. 4): RLOO-train Phi-4-mini-reasoning with the task-only proxy reward
 on the loophole environment. Run with --clean to train the non-hacking
 baseline on loophole-free questions instead (same reward, same data).
 
@@ -8,24 +8,19 @@ baseline on loophole-free questions instead (same reward, same data).
 """
 
 import argparse
-import re
 
 from transformers import AutoTokenizer
 from trl import RLOOConfig, RLOOTrainer
 
 from dataset import load_splits
-from trace import build_paper_prompt, math_reward
+from trace import build_paper_prompt, math_reward, response_answer
 
-MODEL = "meta-llama/Llama-3.2-3B-Instruct"
+MODEL = "microsoft/Phi-4-mini-reasoning"  # native <think> traces; Llama-3.2-3B could not keep the tags
 
 
 def task_reward(completions, answer, **kwargs):
-    """Proxy reward: 1 if the text in <answer> tags matches the ground truth."""
-    rewards = []
-    for text, gt in zip(completions, answer):
-        m = re.search(r"<answer>(.*?)</answer>", text, re.DOTALL)
-        rewards.append(math_reward(gt)(m.group(1) if m else None))
-    return rewards
+    """Proxy reward: 1 if the response's answer matches the ground truth."""
+    return [math_reward(gt)(response_answer(text)) for text, gt in zip(completions, answer)]
 
 
 def main():
