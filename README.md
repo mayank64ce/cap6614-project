@@ -60,9 +60,10 @@ in another OpenAI-compatible monitor.
 
 `--output_dir DIR` overrides the destination. Training needs one GPU
 (generation runs through vLLM on the same device). A checkpoint is saved every
-100 steps and each one is large (~36 GB: bf16 weights + fp32 optimizer state),
-so on shared machines point `runs/` at bulk storage — e.g. make it a symlink to
-a scratch/project partition — rather than a small home quota.
+100 steps (newest 2 kept). Training is LoRA (r=16, all linear layers), so a
+checkpoint is just the adapter plus its optimizer state, well under 1 GB.
+`AutoModelForCausalLM.from_pretrained(checkpoint)` loads base + adapter when
+`peft` is installed. Resubmitting with the same output dir resumes training.
 
 ## Scoring a checkpoint with TRACE
 

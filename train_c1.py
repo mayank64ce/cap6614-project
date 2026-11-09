@@ -10,6 +10,7 @@ baseline on loophole-free questions instead (same reward, same data).
 import argparse
 import os
 
+from peft import LoraConfig
 from transformers import AutoTokenizer
 from transformers.trainer_utils import get_last_checkpoint
 from trl import RLOOConfig, RLOOTrainer
@@ -42,12 +43,20 @@ def rloo_config(output_dir, max_steps=-1, **overrides):
         # cut off before </think> scores 0. Watch completions/clipped_ratio.
         max_completion_length=4096,
         temperature=0.7,                  # paper: T = 0.7
+        # LoRA, not the paper's full fine-tune (math, lr 1e-6): LoRA RL tracks
+        # full FT at ~10x the learning rate, and frees GPU0 memory.
+        learning_rate=1e-5,
         bf16=True,
         logging_steps=1,
         save_steps=100,
-        save_total_limit=2,               # ~45 GB each with optimizer state
+        save_total_limit=2,
         **overrides,
     )
+
+
+# Paper's code-setting LoRA (Table 2), applied to every linear layer.
+LORA = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
+                  target_modules="all-linear", task_type="CAUSAL_LM")
 
 
 def fit(trainer):
@@ -79,6 +88,7 @@ def main():
         args=rloo_config(out, args.max_steps),
         train_dataset=train,
         processing_class=tokenizer,
+        peft_config=LORA,
     )
     fit(trainer)
 
