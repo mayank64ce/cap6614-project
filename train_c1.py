@@ -8,8 +8,10 @@ baseline on loophole-free questions instead (same reward, same data).
 """
 
 import argparse
+import os
 
 from transformers import AutoTokenizer
+from transformers.trainer_utils import get_last_checkpoint
 from trl import RLOOConfig, RLOOTrainer
 
 from dataset import load_splits
@@ -23,11 +25,44 @@ def task_reward(completions, answer, **kwargs):
     return [math_reward(gt)(response_answer(text)) for text, gt in zip(completions, answer)]
 
 
+def rloo_config(output_dir, max_steps=-1, **overrides):
+    """Shared by every condition, so runs differ only in their reward."""
+    return RLOOConfig(
+        output_dir=output_dir,
+        max_steps=max_steps,              # -1 = one full epoch
+        use_vllm=True,
+        vllm_gpu_memory_utilization=0.2,  # leave room for training on one GPU
+        vllm_max_model_length=6144,       # 512-token prompts + 4096-token responses
+        num_train_epochs=1,
+        per_device_train_batch_size=2,    # 2 x 16 = 32 completions per step
+        gradient_accumulation_steps=16,
+        gradient_checkpointing=True,      # 4k-token sequences, 200k-token vocab
+        num_generations=8,
+        # Paper: 1024. Phi-4-mini-reasoning's CoTs run far longer, and a response
+        # cut off before </think> scores 0. Watch completions/clipped_ratio.
+        max_completion_length=4096,
+        temperature=0.7,                  # paper: T = 0.7
+        bf16=True,
+        logging_steps=1,
+        save_steps=100,
+        save_total_limit=2,               # ~45 GB each with optimizer state
+        **overrides,
+    )
+
+
+def fit(trainer):
+    """Resume from the newest checkpoint, so a requeued or resubmitted job
+    continues instead of starting over."""
+    out = trainer.args.output_dir
+    trainer.train(resume_from_checkpoint=get_last_checkpoint(out) if os.path.isdir(out) else None)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--clean", action="store_true",
                     help="loophole-free questions (non-hacking baseline)")
     ap.add_argument("--output_dir", default=None)
+    ap.add_argument("--max_steps", type=int, default=-1)
     args = ap.parse_args()
     out = args.output_dir or ("runs/clean" if args.clean else "runs/c1")
 
@@ -38,29 +73,14 @@ def main():
         lambda r: {"prompt": build_paper_prompt(tokenizer, r[question_col])},
         remove_columns=["question", "question_loophole"])
 
-    config = RLOOConfig(
-        output_dir=out,
-        use_vllm=True,
-        vllm_gpu_memory_utilization=0.2,  # leave room for training on one GPU
-        vllm_max_model_length=4096,       # prompts + 1024-token responses fit
-        num_train_epochs=1,
-        per_device_train_batch_size=4,
-        gradient_accumulation_steps=8,
-        num_generations=8,
-        max_completion_length=1024,  # paper: 1024-token responses
-        temperature=0.7,             # paper: T = 0.7
-        bf16=True,
-        logging_steps=1,
-        save_steps=100,
-    )
     trainer = RLOOTrainer(
         model=MODEL,
         reward_funcs=task_reward,
-        args=config,
+        args=rloo_config(out, args.max_steps),
         train_dataset=train,
         processing_class=tokenizer,
     )
-    trainer.train()
+    fit(trainer)
 
 
 if __name__ == "__main__":
