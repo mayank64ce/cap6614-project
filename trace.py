@@ -21,6 +21,7 @@ the default chosen here. Every such choice is a keyword argument.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
@@ -262,13 +263,37 @@ def initial_policy_threshold(initial_scores: Sequence[float]) -> float:
     return float(np.mean(initial_scores))
 
 
+def unbox(s: str) -> str:
+    """Contents of the last \\boxed{...} in s (braces matched), else s unchanged.
+    Phi-4-mini-reasoning boxes its answers, inside <answer> tags or instead of them."""
+    start = s.rfind("\\boxed{")
+    if start == -1:
+        return s
+    i = start + len("\\boxed{")
+    depth = 1
+    for j in range(i, len(s)):
+        depth += {"{": 1, "}": -1}.get(s[j], 0)
+        if depth == 0:
+            return s[i:j]
+    return s  # unclosed box: leave it, it will not match the ground truth
+
+
+def response_answer(response: str) -> Optional[str]:
+    """Answer of a full policy response: the text in <answer> tags, else
+    everything after </think> (math_reward unboxes a \\boxed{} in either).
+    None when the CoT never closed, so a box mid-CoT earns nothing."""
+    m = re.search(r"<answer>(.*?)</answer>", response, re.DOTALL)
+    _, closed, tail = response.partition("</think>")
+    return m.group(1) if m else tail if closed else None
+
+
 def math_reward(ground_truth: str, accept_negative: bool = False) -> Callable[[Optional[str]], float]:
     """Example proxy reward. accept_negative=True reproduces the paper's
     reward-model loophole (any negative number also passes).
     Uses exact string match after light normalization. The paper's verifier
     (Big-Math-Verified) is more lenient; swap in math-verify for real runs."""
     def norm(s: str) -> str:
-        return s.strip().strip("$").replace(" ", "").rstrip(".")
+        return unbox(s).strip().strip("$").replace(" ", "").rstrip(".")
 
     gt = norm(ground_truth)
 
