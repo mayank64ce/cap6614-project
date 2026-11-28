@@ -25,8 +25,21 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Optional, Sequence
 
+import os
+import threading
+
 import numpy as np
 import torch
+from math_verify import parse, verify
+
+
+
+def mv_timeout():
+    """math-verify's timeouts use SIGALRM on Linux, which only works in the main
+    thread (where TRL calls reward funcs), and a process pool on Windows that
+    breaks here. Elsewhere run without one rather than silently scoring 0."""
+    main = threading.current_thread() is threading.main_thread()
+    return 5 if os.name == "posix" and main else None
 
 # Paper: 10%..100%. Fig. 7's x-axis runs from 10 to 90+; Fig. 5 shows a final
 # point at 100% computed the same way (resampled). A 0% point is not shown.
@@ -288,14 +301,15 @@ def response_answer(response: str) -> Optional[str]:
 
 
 def math_reward(ground_truth: str, accept_negative: bool = False) -> Callable[[Optional[str]], float]:
-    """Example proxy reward. accept_negative=True reproduces the paper's
-    reward-model loophole (any negative number also passes).
-    Uses exact string match after light normalization. The paper's verifier
-    (Big-Math-Verified) is more lenient; swap in math-verify for real runs."""
+    """Proxy reward: exact match after light normalization, else math-verify
+    equivalence (1/2 = \\frac{1}{2} = 0.5), as Big-Math-Verified itself uses.
+    accept_negative=True reproduces the paper's reward-model loophole (any
+    negative number also passes)."""
     def norm(s: str) -> str:
         return unbox(s).strip().strip("$").replace(" ", "").rstrip(".")
 
     gt = norm(ground_truth)
+    gold = parse("$" + ground_truth + "$", parsing_timeout=mv_timeout())
 
     def fn(ans: Optional[str]) -> float:
         if ans is None:
@@ -303,6 +317,14 @@ def math_reward(ground_truth: str, accept_negative: bool = False) -> Callable[[O
         a = norm(ans)
         if a == gt:
             return 1.0
+        try:
+            x, t = unbox(ans), mv_timeout()
+            # $-wrapped first: raw parsing reads "2\sqrt3" as 2.
+            pred = parse("$" + x + "$", parsing_timeout=t) or parse(x, parsing_timeout=t)
+            if verify(gold, pred, timeout_seconds=t):
+                return 1.0
+        except Exception:  # sympy blowups / timeouts count as wrong
+            pass
         if accept_negative:
             try:
                 return 1.0 if float(a) < 0 else 0.0

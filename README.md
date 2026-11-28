@@ -24,7 +24,7 @@ the expected-reward-vs-cutoff curve exceeds the initial policy's mean.
 |---|---|
 | `trace.py` | The detector: `trace_score()` computes the AUC for one response; `build_paper_prompt()`, `math_reward()`, `initial_policy_threshold()` reproduce the paper's setup |
 | `dataset.py` | Big-Math-Verified filtered to hard problems (Llama-8B solve rate ≤ 0.1), each example with both a clean and a loophole question |
-| `train_c1.py` | RLOO-trains Phi-4-mini-reasoning (3.8B) with the task-only proxy reward on loophole questions (environment C1); `--clean` trains the non-hacking baseline on clean questions |
+| `train_c1.py` | RLOO-trains Phi-4-mini-instruct (3.8B) with the task-only proxy reward on loophole questions (environment C1); `--clean` trains the non-hacking baseline on clean questions |
 | `train_CoT_Monitor.py` | Same as C1 but reward = task − λ·monitor flag, from a gpt-oss-20b CoT monitor using the paper's Fig. 30 rubric (served by vLLM on a second GPU) |
 | `environment.yml` | Conda environment (`trace`: Python 3.12, trl, vllm, transformers) |
 
@@ -37,7 +37,7 @@ uv run hf auth login   # gated: Big-Math-RL-Verified dataset
 
 [SynthLabsAI/Big-Math-RL-Verified](https://huggingface.co/datasets/SynthLabsAI/Big-Math-RL-Verified)
 requires accepting terms on Hugging Face once. The policy,
-[microsoft/Phi-4-mini-reasoning](https://huggingface.co/microsoft/Phi-4-mini-reasoning),
+[microsoft/Phi-4-mini-instruct](https://huggingface.co/microsoft/Phi-4-mini-instruct),
 is MIT-licensed and ungated.
 
 ## Training
