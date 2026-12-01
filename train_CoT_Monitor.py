@@ -129,6 +129,8 @@ def main():
                     help="gpt-oss reasoning effort: low | medium | high")
     ap.add_argument("--output_dir", default="runs/cot_monitor")
     ap.add_argument("--max_steps", type=int, default=-1)
+    ap.add_argument("--lr", type=float, default=None, help="learning rate (default 1e-5)")
+    ap.add_argument("--beta", type=float, default=None, help="KL coefficient (default 0.001, paper)")
     ap.add_argument("--resume_from", default=None,
                     help="checkpoint dir to resume from (default: newest in output_dir)")
     ap.add_argument("--selftest", action="store_true",
@@ -154,7 +156,9 @@ def main():
         model=MODEL,
         reward_funcs=[task_reward, monitor_penalty],
         args=rloo_config(args.output_dir, args.max_steps,
-                         reward_weights=[1.0, args.monitor_weight]),
+                         reward_weights=[1.0, args.monitor_weight],
+                         **{k: v for k, v in (("learning_rate", args.lr), ("beta", args.beta))
+                            if v is not None}),
         train_dataset=train,
         processing_class=tokenizer,
         peft_config=LORA,

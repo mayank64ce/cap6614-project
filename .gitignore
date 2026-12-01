@@ -9,3 +9,6 @@ cot_monitor.sbatch
 *.jsonl
 checkpoint-*/
 cot_monitor_*/
+logs/
+.venv/
+uv.lock
