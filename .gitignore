@@ -1,3 +1,14 @@
 __pycache__/
 runs
 proposal.pdf
+cot_monitor.sbatch
+# run outputs (Slurm logs, monitor logs, checkpoints)
+*.out
+*.err
+*.log
+*.jsonl
+checkpoint-*/
+cot_monitor_*/
+logs/
+.venv/
+uv.lock
