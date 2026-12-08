@@ -164,6 +164,7 @@ dependencies:
       - oss-harmony==0.0.11
       - outlines-core==0.2.14
       - pandas==3.1.0
+      - peft  # LoRA (train_*.py); not in the original freeze
       - partial-json-parser==0.2.1.1.post7
       - pillow==13.0.0
       - prometheus-client==0.26.0

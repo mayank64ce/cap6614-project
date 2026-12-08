@@ -1,0 +1,12 @@
+# Top-level dependencies (Python 3.12, Linux, CUDA GPU).
+# Same pins as pyproject.toml / environment.yml; pip resolves torch and the
+# CUDA libraries from vllm. environment.yml has the full frozen environment.
+#   pip install -r requirements.txt
+accelerate==1.15.0
+datasets==5.1.0
+math-verify==0.9.0
+openai==3.36.1
+peft
+transformers==5.17.0
+trl==1.16.0
+vllm==0.31.0
