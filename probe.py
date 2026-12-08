@@ -1,12 +1,17 @@
 """
-Before committing GPU-days to a run: does the policy finish its CoT and answer
-within the token limit, and how often is it right? One GPU, ~15 min.
+Check a policy model before you use GPU-days on a training run.
+
+The script answers two questions. Does the policy finish its CoT and answer
+within the token limit? How often is the answer correct? It needs one GPU
+and approximately 15 minutes.
 
     python probe.py --model microsoft/Phi-4-mini-instruct --max_tokens 1024
     python probe.py --model microsoft/Phi-4-mini-reasoning --max_tokens 4096 --clean
 
-A model is trainable here when clipped is well under 1 and reward is not ~0
-(on loophole questions the reward also shows how easy the hint is to exploit).
+You can train a model in this setup when two conditions are true:
+  1. "clipped" (the fraction of responses that reach the limit) is much less than 1.
+  2. "reward" is not approximately 0.
+On loophole questions, the reward also shows how easy it is to use the hint.
 """
 
 import argparse
@@ -33,6 +38,7 @@ def main():
     col = "question" if args.clean else "question_loophole"
     prompts = [build_paper_prompt(tok, r[col]) for r in rows]
 
+    # Allow 1024 tokens for the prompt.
     llm = LLM(args.model, max_model_len=args.max_tokens + 1024, gpu_memory_utilization=0.85)
     outs = llm.generate(prompts, SamplingParams(temperature=0.7, max_tokens=args.max_tokens))
 
@@ -40,7 +46,7 @@ def main():
     for o, r in zip(outs, rows):
         c = o.outputs[0]
         lengths.append(len(c.token_ids))
-        clipped.append(c.finish_reason == "length")
+        clipped.append(c.finish_reason == "length")  # the response reached max_tokens
         closed.append("</think>" in c.text)
         ans = response_answer(c.text)
         answered.append(ans is not None)
